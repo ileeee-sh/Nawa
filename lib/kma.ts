@@ -52,8 +52,9 @@ export function parseShort(rows: Row[]): Forecast {
   });
   for (const k of Object.keys(hours)) {
     const d = k.slice(0, 10), h = hours[k], x = days[d], e = edge[d] ?? {};
-    if (!x) days[d] = { lo: e.lo ?? h.temp, hi: e.hi ?? h.temp, pop: h.pop, code: h.code };
-    else { if (e.lo === undefined) x.lo = Math.min(x.lo, h.temp); if (e.hi === undefined) x.hi = Math.max(x.hi, h.temp); x.pop = Math.max(x.pop, h.pop); if (h.code > x.code) x.code = h.code; }
+    // 기상청의 일 최저기온(TMN)은 아침 값이라, 밤에 더 추워지는 날은 시각별 기온까지 비교해야 한다.
+    if (!x) days[d] = { lo: Math.min(e.lo ?? h.temp, h.temp), hi: Math.max(e.hi ?? h.temp, h.temp), pop: h.pop, code: h.code };
+    else { x.lo = Math.min(x.lo, h.temp); x.hi = Math.max(x.hi, h.temp); x.pop = Math.max(x.pop, h.pop); if (h.code > x.code) x.code = h.code; }
   }
   // 하루 종일 맑다가 새벽만 흐린 날을 흐림으로 보이지 않게, 비·눈이 없으면 낮 하늘을 쓴다.
   for (const d of Object.keys(days)) if (!rainy(days[d].code)) { const l = [9, 12, 15, 18].map((h) => hours[`${d}T${p2(h)}`]?.code).filter((c) => c !== undefined).sort((a, b) => a - b); if (l.length) days[d].code = l[Math.floor(l.length / 2)]; }

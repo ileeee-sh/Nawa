@@ -19,6 +19,10 @@ test("단기예보: 시각별 값, 3시간 간격, 최저·최고", () => {
   assert.equal(f.hours["2026-12-24T14"].wind, 2.4); assert.equal(f.hours["2026-12-27T13"].temp, 1); assert.equal(f.hours["2026-12-27T14"].wind, 9); assert.equal(f.hours["2026-12-27T17"].temp, 2); assert.equal(f.hours["2026-12-27T18"], undefined);
   assert.equal(advice(meeting(f, "2026-12-24", 840)!).out, -1); assert.equal(f.days["2026-12-27"].code, 2);
 });
+test("아침보다 밤이 추운 날은 밤 기온을 최저로 보여준다", () => {
+  const f = parseShort([...row("20261225", "0700", { TMP: -1, TMN: -1, POP: 0, PTY: 0, SKY: 1, WSD: 1 }), ...row("20261225", "1500", { TMP: 1, TMX: 2, POP: 0, PTY: 0, SKY: 1, WSD: 1 }), ...row("20261225", "2300", { TMP: -9, POP: 0, PTY: 0, SKY: 1, WSD: 1 })]);
+  assert.equal(f.days["2026-12-25"].lo, -9); assert.equal(f.days["2026-12-25"].hi, 2);
+});
 test("중기예보: 없는 날은 건너뛰고 단기예보를 우선한다", () => {
   const land = { rnSt5Am: 10, rnSt5Pm: 70, wf5Am: "맑음", wf5Pm: "흐리고 비", rnSt8: 30, wf8: "구름많음" }, ta = { taMin5: -5, taMax5: 5, taMin8: 0, taMax8: 9 }, m = parseMid("2026-12-23", land, ta);
   assert.deepEqual(Object.keys(m.days), ["2026-12-28", "2026-12-31"]); assert.deepEqual(m.days["2026-12-28"], { lo: -5, hi: 5, pop: 70, code: 61 });

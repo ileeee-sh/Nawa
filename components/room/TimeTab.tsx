@@ -53,6 +53,7 @@ export default function TimeTab({ m, draft, update, reload }: RoomProps) {
       })}
       {m.dates.length > 1 && get(m.dates[0]) && <button className="link" onClick={() => setDays(Object.fromEntries(m.dates.map((k) => [k, get(m.dates[0])])))}>첫 날짜 시간을 모두에 적용</button>}
       {err && <p className="err" role="alert">{err}</p>}
+      {mine.answered && Object.keys(days).length > 0 && <p className="warn" role="status" style={{ marginTop: 10 }}>바꾼 시간이 아직 저장되지 않았어요.</p>}
       <button className="btn" disabled={busy} onClick={save}>{mine.answered ? "바꾼 시간 저장" : "이대로 알려주기"}</button><Credit at={at} />
     </section>
     <section><h2>추천 시간</h2>
