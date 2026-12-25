@@ -1,6 +1,7 @@
 "use client";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Item } from "./plan";
+import { POLICY } from "./policy";
 import type { Person, Range } from "./time";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -13,7 +14,7 @@ export function supabase() {
   return (client ??= createClient(url, anon, { auth: { flowType: "pkce" } }));
 }
 
-export type Profile = { id: string; handle: string; name: string; home: string | null; work: string | null; admin: boolean; requests: number };
+export type Profile = { id: string; handle: string; name: string; home: string | null; work: string | null; admin: boolean; requests: number; consent: boolean };
 export type MeetupRow = { id: string; title: string; purpose: string; is_host: boolean; host: string; dates: string[]; confirmed_date: string | null; confirmed_start: number | null; place: string | null; hub: string | null; answered: boolean; people: number };
 export type Member = Person & { has_origin: boolean; vote: string | null };
 export type Place = { hub: string; max: number; trips: Record<string, number> };
@@ -37,7 +38,9 @@ export type Preview = { title: string; purpose: string; host: string; dates: str
 const MSG: Record<string, string> = {
   login_required: "로그인이 필요해요.",
   profile_required: "이름과 아이디를 먼저 정해주세요.",
-  consent_required: "개인정보 수집에 동의해주세요.",
+  consent_required: "개인정보 수집·이용 동의가 필요해요. 새로고침한 뒤 동의서를 확인해주세요.",
+  old_policy: "동의서가 바뀌었어요. 새로고침한 뒤 다시 확인해주세요.",
+  bad_signer: "동의자 성명을 2~20자로 적어주세요.",
   handle_taken: "이미 쓰고 있는 아이디예요. 다른 아이디를 적어주세요.",
   bad_profile: "아이디는 영어 소문자, 숫자, 밑줄, 마침표로 3~20자, 이름은 20자까지 쓸 수 있어요.",
   bad_dates: "오늘부터 1년 안의 날짜를 1~10일 골라주세요.",
@@ -88,7 +91,9 @@ function source(name: string) {
 
 export const api = {
   me: () => rpc<Profile | null>("me"),
-  saveProfile: (handle: string, name: string, consent: boolean) => rpc<Profile>("save_profile", { p_handle: handle, p_name: name, p_consent: consent }),
+  signUp: (handle: string, name: string, agree: boolean, age: boolean, signer: string) => rpc<Profile>("sign_up", { p_handle: handle, p_name: name, p_agree: agree, p_age: age, p_signer: signer, p_version: POLICY }),
+  agree: (agree: boolean, age: boolean, signer: string) => rpc<void>("agree", { p_agree: agree, p_age: age, p_signer: signer, p_version: POLICY }),
+  saveProfile: (handle: string, name: string) => rpc<void>("save_profile", { p_handle: handle, p_name: name }),
   deleteMe: () => rpc<void>("delete_me"),
   list: () => rpc<MeetupRow[]>("my_meetups"),
   create: (title: string, purpose: string, region: string | null, areas: string[], dates: string[], people: string[]) =>

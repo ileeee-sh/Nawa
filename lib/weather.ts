@@ -1,5 +1,5 @@
 import { addDays, key, toDate } from "./time.ts";
-import { hubSido } from "./places.ts";
+import { hubInfo, km } from "./places.ts";
 /** 시·도와 날씨가 많이 다른 도시의 좌표. 날씨 서비스에는 이 좌표만 보내고 출발지나 이름은 보내지 않는다. */
 export const AT: Record<string, [number, number]> = {
   서울: [37.57, 126.98], 경기: [37.27, 127.01], 인천: [37.46, 126.71], 강원: [37.88, 127.73], 세종: [36.48, 127.29], 대전: [36.35, 127.38], 충북: [36.64, 127.49], 충남: [36.6, 126.67],
@@ -7,7 +7,14 @@ export const AT: Record<string, [number, number]> = {
   강릉: [37.75, 128.88], 속초: [38.21, 128.59], 동해: [37.52, 129.11], 삼척: [37.45, 129.17], 태백: [37.16, 128.99], 원주: [37.34, 127.92], 천안: [36.82, 127.11], 목포: [34.81, 126.39], 여수: [34.76, 127.66],
   포항: [36.02, 129.34], 경주: [35.86, 129.22], 구미: [36.12, 128.34], 진주: [35.18, 128.11], 통영: [34.85, 128.43], 서귀포: [33.25, 126.56], 동두천: [37.9, 127.06], 파주: [37.76, 126.78], 이천: [37.27, 127.44], 군산: [35.97, 126.74],
 };
-export const weatherAt = (hub: string | null, region?: string | null) => hub ? (hub in AT ? hub : hubSido(hub)) : region || "서울";
+/** 같은 시·도 안에서 가장 가까운 날씨 지점 */
+export function weatherAt(hub: string | null, region?: string | null): string {
+  if (!hub) return region || "서울";
+  if (hub in AT) return hub;
+  const h = hubInfo(hub);
+  if (!h) return region || "서울";
+  return Object.keys(AT).filter((k) => k === h.sido || hubInfo(k)?.sido === h.sido).map((k) => [km(h.lat, h.lon, ...AT[k]), k] as const).sort((a, b) => a[0] - b[0])[0]?.[1] ?? h.sido;
+}
 export type Hour = { temp: number; pop: number; wind: number; code: number; rough?: boolean };
 export type Forecast = { days: Record<string, { lo: number; hi: number; pop: number; code: number }>; hours: Record<string, Hour>; source?: "kma" };
 export type Sky = "맑음" | "구름 많음" | "흐림" | "비" | "눈";

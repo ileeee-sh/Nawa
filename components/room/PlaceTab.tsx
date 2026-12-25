@@ -15,9 +15,9 @@ export default function PlaceTab({ m, draft, update, reload }: RoomProps) {
   const { when, hub, voters } = current(m, draft), my = m.people.find((p) => p.id === m.me)!, ready = m.people.filter((p) => p.has_origin).length;
   const quick = [["집", profile?.home], ["직장", profile?.work]].filter((x): x is [string, string] => !!x[1]);
   return <>
-    <section><h2><label htmlFor="origin">어디서 출발해요?</label></h2><p className="s">가장 가까운 역이나 도시를 골라주세요. 다른 사람에게는 출발지 대신 이동 시간만 보여요.</p>
+    <section><h2>어디서 출발해요?</h2><p className="s">가장 가까운 역이나 도시를 골라주세요. 다른 사람에게는 출발지 대신 이동 시간만 보여요.</p>
       {quick.length > 0 && <div className="chips" style={{ marginTop: 10 }}>{quick.map(([n, h]) => <button className="chip" key={n} disabled={busy} aria-pressed={m.my_origin === h} onClick={() => run(() => api.setOrigin(m.id, h))}>{n} · {hubName(h)}</button>)}</div>}
-      <div style={{ marginTop: 10 }}><HubSelect id="origin" value={m.my_origin ?? ""} disabled={busy} onChange={(v) => run(() => api.setOrigin(m.id, v || null))} /></div>
+      <div style={{ marginTop: 10 }}><HubSelect id="origin" title="출발지" value={m.my_origin ?? ""} disabled={busy} onChange={(v) => run(() => api.setOrigin(m.id, v || null))} /></div>
       {!quick.length && <p className="s" style={{ marginTop: 6 }}><Link href="/me">마이홈</Link>에 집과 직장을 저장해두면 다음부터 바로 고를 수 있어요.</p>}
     </section>
     <section><h2>추천 장소 {m.region && <span className="s">({regionText(m.region, m.areas)})</span>}</h2>
@@ -40,7 +40,7 @@ export default function PlaceTab({ m, draft, update, reload }: RoomProps) {
         {m.places[0].max >= 90 && <p style={{ marginTop: 10 }}>멀리서 오는 사람이 있어요. 막차 시간을 확인하세요.</p>}
         <p className="s" style={{ marginTop: 10 }}>이동 시간은 대중교통 어림값이에요. 출발 전에 지도에서 확인하세요.</p><Credit at={weatherAt(m.places[0].hub)} />
       </> : <p className="s">{!m.my_origin ? "내 출발지를 고르면 모두에게 공평한 곳을 찾아드려요." : `두 명 이상 출발지를 넣으면 추천해드려요. 지금 ${ready}명이 넣었어요.`}</p>}
-      {m.is_host && <label className="field">다른 곳으로 정하기<HubSelect id="hub" value={hub ?? ""} empty="아직 안 정했어요" onChange={(v) => update({ hub: v || null })} /></label>}
+      {m.is_host && <HubSelect id="hub" label="다른 곳으로 정하기" value={hub ?? ""} empty="아직 안 정했어요" onChange={(v) => update({ hub: v || null })} />}
       {!m.is_host && <p className="s" style={{ marginTop: 10 }}>최종 장소는 {m.people.find((p) => p.is_host)?.name} 님이 정해요.</p>}
       {err && <p className="err" role="alert">{err}</p>}
     </section>

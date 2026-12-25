@@ -1,12 +1,13 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { api, supabase, type Profile } from "./api";
+import { googleId, startGoogle } from "./google";
 
 type State = { status: "loading" | "out" | "new" | "in" | "error"; profile: Profile | null };
 const Ctx = createContext<State & { refresh: () => Promise<void> }>({ status: "loading", profile: null, refresh: async () => {} });
 export const useSession = () => useContext(Ctx);
 
-/** out: 로그인 전, new: 로그인했지만 아이디를 아직 안 정함, in: 이용 가능 */
+/** out: 로그인 전, new: 로그인했지만 가입이나 새 동의서 동의를 아직 안 함, in: 이용 가능 */
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [s, set] = useState<State>({ status: "loading", profile: null });
   const refresh = useCallback(async () => {
@@ -14,7 +15,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       const { data } = await supabase().auth.getSession();
       if (!data.session) return set({ status: "out", profile: null });
       const profile = await api.me();
-      set({ status: profile ? "in" : "new", profile });
+      set({ status: profile?.consent ? "in" : "new", profile });
     } catch { set({ status: "error", profile: null }); }
   }, []);
   useEffect(() => {
@@ -33,6 +34,7 @@ export const takeNext = () => { try { const p = sessionStorage.getItem(NEXT); se
 
 export async function signIn(provider: "kakao" | "google", next: string) {
   saveNext(next);
+  if (provider === "google" && googleId) return startGoogle();
   const { error } = await supabase().auth.signInWithOAuth({ provider, options: {
     redirectTo: `${location.origin}/auth`,
     // Supabase는 카카오 이메일을 기본으로 요청하는데, 비즈 앱이 아니면 KOE205 오류가 난다. 필요한 항목만 요청한다.

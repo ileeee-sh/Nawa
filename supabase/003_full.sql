@@ -1,6 +1,9 @@
 -- Nawa 전체 기능: 지역, 출발지, 장소 추천, 투표, 일정, 인맥, 그룹, 캘린더, 대시보드.
 -- schema.sql을 실행한 뒤에 실행합니다. 이미 만든 약속과 계정은 그대로 남고, 여러 번 실행해도 됩니다.
 begin;
+do $$ begin
+  if to_regclass('private.consents') is not null then raise exception '이 데이터베이스는 이미 004_update.sql까지 실행했습니다. 003_full.sql은 다시 실행하지 마세요.'; end if;
+end $$;
 
 -- 1. 장소와 이동 시간(어림값) ------------------------------------------------
 create table if not exists private.hubs (name text primary key, sido text not null, area text not null, popular boolean not null);
