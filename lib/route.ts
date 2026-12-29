@@ -48,6 +48,7 @@ export function estimate(net: Net, a: Spot, b: Spot): Route {
     if (l !== l2 && l !== CITY && l2 !== CITY) { close(); steps.push({ k: "walk", t: Math.max(1, Math.round(m)), name: "걸어서 갈아타기", from: hubName(h), to: hubName(h2) }); continue; }
     const line = l === CITY || l2 === CITY ? CITY : l;
     if (!ride || on !== line) { close(); on = line; ride = { k: line === CITY ? "train" : "sub", t: 0, raw: 0, name: line === CITY ? "기차나 시외버스" : line, from: hubName(h), to: "", stops: 0 }; }
+    if (line === CITY && [h, h2].includes("울릉")) ride.name = "버스와 배"; else if (line === CITY && (h === "제주" || h2 === "제주") && h !== "서귀포" && h2 !== "서귀포") ride.name = "비행기나 배";
     ride.raw += m; ride.stops!++; ride.to = hubName(h2);
   }
   close();

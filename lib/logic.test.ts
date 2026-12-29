@@ -13,13 +13,13 @@ import { advice, meeting, parse, weatherAt } from "./weather.ts";
 const { stations, platforms, links } = JSON.parse(readFileSync(new URL("../data/network.json", import.meta.url), "utf8"));
 test("모든 역이 이동 시간으로 이어져 있다", () => {
   const near = new Map<number, number[]>(), seen = new Set([0]), q = [0];
-  for (const [a, b, m] of links) { assert.ok(m > 0 && m < 180); near.set(a, [...(near.get(a) ?? []), b]); near.set(b, [...(near.get(b) ?? []), a]); }
+  for (const [a, b, m] of links) { assert.ok(m > 0 && m < 320); near.set(a, [...(near.get(a) ?? []), b]); near.set(b, [...(near.get(b) ?? []), a]); }
   while (q.length) for (const x of near.get(q.pop()!) ?? []) if (!seen.has(x)) { seen.add(x); q.push(x); }
   assert.equal(seen.size, platforms.length);
   const on = new Set(platforms.map((p: string[]) => p[0]));
   assert.deepEqual(HUBS.filter((h) => !on.has(h.key)).map((h) => h.key), []);
   assert.equal(HUBS.length, stations.length); assert.equal(new Set(HUBS.map((h) => h.key)).size, HUBS.length); assert.equal(new Set(HUBS.map((h) => h.name)).size, HUBS.length);
-  for (const h of HUBS) assert.ok(h.lat > 33 && h.lat < 38.7 && h.lon > 126 && h.lon < 130 && h.sido in REGIONS, h.key);
+  for (const h of HUBS) assert.ok(h.lat > 33 && h.lat < 38.7 && h.lon > 126 && h.lon < 131 && h.sido in REGIONS, h.key);
 });
 test("노선마다 역이 다 있다", () => {
   const n = (l: string) => HUBS.filter((h) => h.lines.includes(l)).length;
@@ -88,4 +88,11 @@ test("버스정류장 자료와 검색", () => {
 test("위치와 지역 표시", () => {
   assert.ok(sameLoc({ hub: "성수", spot: null }, { hub: "성수", spot: null })); assert.ok(!sameLoc({ hub: "성수", spot: null }, { hub: "성수", spot: { n: "카페", y: 37.5, x: 127 } })); assert.equal(point({ hub: null, spot: null }), null);
   assert.equal(regionText(["서울 강남구", "부산", "서울 마포구"]), "서울 강남구·마포구, 부산"); assert.equal(regionText([]), "");
+});
+
+test("전국 시·군·구가 빠짐없이 있다", () => {
+  const n = { 서울: 25, 경기: 31, 인천: 11, 강원: 18, 세종: 0, 대전: 5, 충북: 11, 충남: 15, 광주: 5, 전북: 14, 전남: 22, 대구: 9, 경북: 22, 부산: 16, 울산: 5, 경남: 18, 제주: 2 };
+  assert.deepEqual(Object.fromEntries(Object.entries(REGIONS).map(([k, v]) => [k, v.length])), n);
+  assert.ok(REGIONS.강원.includes("고성군") && REGIONS.경남.includes("고성군")); assert.deepEqual(search("고성").slice(0, 2).map((h) => hubWhere(h.key)).sort(), ["강원 고성군", "경남 고성군"]);
+  assert.equal(hubQuery("고성(강원)"), "강원 고성군"); assert.equal(hubWhere("홍천"), "강원"); assert.equal(hubQuery("홍천"), "강원 홍천");
 });

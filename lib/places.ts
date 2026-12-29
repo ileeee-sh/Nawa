@@ -28,10 +28,11 @@ export const hubSido = (h: string) => INFO.get(h)?.sido ?? "서울";
 export const hubsOf = (sido: string) => HUBS.filter((h) => h.sido === sido).sort((a, b) => ko(a.name, b.name));
 export const hubName = (h: string) => INFO.get(h)?.name ?? NAMES[h] ?? h;
 /** 어디에 있는지: 성수 → 서울 성동구, 강릉 → 강원 */
-export const hubWhere = (h: string) => { const i = INFO.get(h); if (!i || i.sido === h) return ""; return i.area === `${h}시` && !i.lines.length ? i.sido : `${i.sido} ${i.area}`.trim(); };
+export const hubWhere = (h: string) => { const i = INFO.get(h); if (!i || i.sido === h) return ""; return [`${h}시`, `${h}군`].includes(i.area) && !i.lines.length ? i.sido : `${i.sido} ${i.area}`.trim(); };
 /** 네이버 지도에서 찾을 때 쓰는 이름 */
 export const hubQuery = (h: string) => {
   const i = INFO.get(h), s = hubSido(h), n = hubName(h).replace(/\(.+\)$/, "");
+  if (i && /\(/.test(h) && !i.lines.length) return `${s} ${i.area}`;
   if (i && /\(/.test(h) && !NAMES[h]) return `${s} ${i.area} ${n}`;
   return s === "서울" || s === h || n.startsWith(s) ? n : `${s} ${n}`;
 };
