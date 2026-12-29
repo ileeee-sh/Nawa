@@ -11,16 +11,18 @@ import PlaceTab from "@/components/room/PlaceTab";
 import PlanTab from "@/components/room/PlanTab";
 import TimeTab from "@/components/room/TimeTab";
 import { api, type Draft, type Meetup } from "@/lib/api";
-import { hubName, regionText } from "@/lib/places";
+import { locName } from "@/lib/geo";
+import { regionText } from "@/lib/places";
+import { purposeText } from "@/lib/plan";
 import { day, time } from "@/lib/time";
 
 const STEPS = ["만들기", "시간", "장소", "일정", "확정"], NEXT = ["장소 정하기", "일정 보기", "확정하러 가기"];
-const fromServer = (m: Meetup): Draft => ({ date: m.draft_date, start: m.draft_start, hub: m.hub, plan: m.plan });
+const fromServer = (m: Meetup): Draft => ({ date: m.draft_date, start: m.draft_start, hub: m.hub, spot: m.spot, plan: m.plan });
 
 function Share({ m, main }: { m: Meetup; main: boolean }) {
   const [msg, setMsg] = useState(""), url = `${location.origin}/i/${m.invite_token}`;
   const share = async () => {
-    const text = m.confirmed_date ? `${m.title} 확정! ${day(m.confirmed_date)} ${time(m.confirmed_start!)}${m.hub ? ` ${hubName(m.hub)}` : ""}에서 만나. 지금 나와!` : `${m.title}, 언제 되는지 알려줘! 지금 나와!`;
+    const text = m.confirmed_date ? `${m.title} 확정! ${day(m.confirmed_date)} ${time(m.confirmed_start!)}${m.hub ? ` ${locName(m)}` : ""}에서 만나. 지금 나와!` : `${m.title}, 언제 되는지 알려줘! 지금 나와!`;
     try {
       if (navigator.share) await navigator.share({ title: "Nawa", text, url });
       else { await navigator.clipboard.writeText(`${text}\n${url}`); setMsg("링크를 복사했어요. 단톡방에 붙여넣으세요."); }
@@ -57,8 +59,8 @@ function Room() {
   return (
     <div ref={top}><Scene steps={STEPS} at={done ? 4 : tab + 1} from={1} onStep={done ? undefined : (i) => go(i - 1)} friends={m.people.length - 1} met={done} />
       <div className="card">
-        {done ? <Done m={m} draft={draft} update={update} reopen={() => run(() => api.reopen(m.id), async () => { latest.current = null; await load(); go(0); })} />
-          : <><h1>{m.title}</h1><p className="s">{m.purpose} 모임{m.region ? ` · ${regionText(m.region, m.areas)}` : ""} · {m.people.length}명</p></>}
+        {done ? <Done m={m} draft={draft} update={update} reload={async () => { latest.current = null; await load(); }} />
+          : <><h1>{m.title}</h1><p className="s">{purposeText(m.purpose)}{m.regions.length ? ` · ${regionText(m.regions)}` : ""} · {m.people.length}명</p></>}
         {err && <p className="err" role="alert">{err}</p>}
         {(done || tab === 0) && <Share m={m} main={!done && m.people.length < 2} />}
         {!done && <>

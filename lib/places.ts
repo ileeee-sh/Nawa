@@ -18,8 +18,12 @@ const ORDER = ["서울", "경기", "인천", "강원", "세종", "대전", "충�
 const ko = (a: string, b: string) => a.localeCompare(b, "ko");
 /** 시·도 → 추천 장소가 있는 구·시 */
 export const REGIONS: Record<string, string[]> = Object.fromEntries(ORDER.map((s) => [s, [...new Set(HUBS.filter((h) => h.pick && h.sido === s && h.area).map((h) => h.area))].sort(ko)]));
-/** 예: "서울 강남구·마포구", 고른 구가 없으면 "서울" */
-export const regionText = (region: string | null, areas: string[] = []) => (region ? [region, areas.join("·")].filter(Boolean).join(" ") : "");
+/** ["서울 강남구", "서울 마포구", "부산"] → "서울 강남구·마포구, 부산" */
+export function regionText(regions: string[]) {
+  const by = new Map<string, string[]>();
+  for (const r of regions) { const [s, a] = r.split(" "); by.set(s, [...(by.get(s) ?? []), ...(a ? [a] : [])]); }
+  return [...by].map(([s, a]) => [s, a.join("·")].filter(Boolean).join(" ")).join(", ");
+}
 export const hubSido = (h: string) => INFO.get(h)?.sido ?? "서울";
 export const hubsOf = (sido: string) => HUBS.filter((h) => h.sido === sido).sort((a, b) => ko(a.name, b.name));
 export const hubName = (h: string) => INFO.get(h)?.name ?? NAMES[h] ?? h;

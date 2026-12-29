@@ -5,11 +5,12 @@ import { useState } from "react";
 import Gate from "@/components/Gate";
 import HubSelect from "@/components/HubSelect";
 import { api, supabase } from "@/lib/api";
+import type { Loc } from "@/lib/geo";
 import { useSession } from "@/lib/session";
 
 function Home() {
   const { profile, refresh } = useSession(), router = useRouter(), p = profile!;
-  const [name, setName] = useState(p.name), [handle, setHandle] = useState(p.handle), [home, setHome] = useState(p.home ?? ""), [work, setWork] = useState(p.work ?? "");
+  const [name, setName] = useState(p.name), [handle, setHandle] = useState(p.handle), [home, setHome] = useState<Loc>({ hub: p.home, spot: p.home_spot }), [work, setWork] = useState<Loc>({ hub: p.work, spot: p.work_spot });
   const [msg, setMsg] = useState(""), [err, setErr] = useState(""), [leaving, setLeaving] = useState(false);
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); setErr(""); setMsg("");
@@ -26,9 +27,9 @@ function Home() {
     <form className="card" onSubmit={save}><h2 style={{ marginTop: 0 }}>프로필</h2>
       <label className="field">이름<input className="in" id="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={20} required /></label>
       <label className="field">아이디<input className="in" id="handle" value={handle} onChange={(e) => setHandle(e.target.value.toLowerCase())} minLength={3} maxLength={20} required autoCapitalize="none" spellCheck={false} /></label>
-      <h2>나의 주소 <span className="s">(선택)</span></h2><p className="s">가까운 역이나 도시만 저장해요. 나만 볼 수 있고, 약속마다 출발지로 불러올 수 있어요.</p>
-      <HubSelect id="home" label="집" value={home} onChange={setHome} empty="저장하지 않음" />
-      <HubSelect id="work" label="직장·학교" value={work} onChange={setWork} empty="저장하지 않음" />
+      <h2>나의 주소 <span className="s">(선택)</span></h2><p className="s">역, 버스정류장, 정확한 위치를 저장할 수 있어요. 나만 볼 수 있고, 약속마다 출발지로 불러올 수 있어요.</p>
+      <HubSelect id="home" label="집" name="집" value={home} onChange={setHome} empty="저장하지 않음" />
+      <HubSelect id="work" label="직장·학교" name="직장" value={work} onChange={setWork} empty="저장하지 않음" />
       {err && <p className="err" role="alert">{err}</p>}{msg && <p role="status" style={{ marginTop: 10 }}>{msg}</p>}
       <button className="btn">저장</button><button type="button" className="btn line" onClick={out}>로그아웃</button>
       <p style={{ marginTop: 14 }}><Link className="s" href="/privacy">개인정보처리방침</Link></p>

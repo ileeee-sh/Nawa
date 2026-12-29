@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { HUBS, REGIONS, hubName, hubQuery, hubWhere, minutes, near, ro, search } from "./places.ts";
+import { HUBS, REGIONS, regionText, hubName, hubQuery, hubWhere, minutes, near, ro, search } from "./places.ts";
+import { point, sameLoc } from "./geo.ts";
+import { parse as transit } from "./transit.ts";
+import { estimate, summary } from "./route.ts";
+import { findStops, nearStops, readStops } from "./stops.ts";
 import { add, defaultPlan, indoor, offset, swap } from "./plan.ts";
 import { fromShare, queries, read } from "./shops.ts";
 import { advice, meeting, parse, weatherAt } from "./weather.ts";
@@ -53,4 +57,32 @@ test("일정 바꾸기", () => {
   const p = defaultPlan("데이트");
   assert.deepEqual(indoor(p).map((x) => x.n), ["전시 관람", "식사", "카페"]); assert.deepEqual(swap(p, 0, 1).map((x) => [x.n, x.d]), [["식사", 0], ["전시 관람", 90], ["산책", 180]]);
   assert.equal(add(p, "카페")[3].d, 270); assert.equal(offset(1380, 60), 120); assert.equal(offset(1140, 1080), -60);
+});
+
+const at = (hub: string) => point({ hub, spot: null })!;
+test("이동 방법: 가까우면 걷고, 멀면 지하철 노선을 찾는다", () => {
+  const net = { platforms, links }, r = estimate(net, at("회기"), at("성수"));
+  assert.ok(r.steps.some((s) => s.name === "2호선" && s.to === "성수역")); assert.ok(r.t >= 12 && r.t <= 30, `${r.t}`);
+  for (const s of r.steps) assert.ok(s.t > 0 && s.name);
+  const w = estimate(net, at("회기"), { n: "근처", y: 37.592, x: 127.061 }); assert.equal(summary(w), "걷기"); assert.equal(w.steps.length, 1);
+  const door = estimate(net, { n: "집", y: 37.5963, x: 127.0588 }, at("강남")); assert.equal(door.steps[0].from, "집"); assert.equal(door.steps[0].k, "walk"); assert.equal(door.steps.at(-1)!.to, "강남역");
+  const far = estimate(net, at("서울역"), at("강릉")); assert.ok(far.steps.some((s) => s.k === "train") && far.t < 240, JSON.stringify(far));
+  const none = estimate(net, { n: "산골", y: 37.9, x: 128.5 }, at("춘천")); assert.ok(none.steps.length > 0 && none.t > 30);
+  for (const [a, b] of [["제주", "서귀포"], ["서면", "해운대"], ["신기(양산)", "부산역"], ["인천역", "수원"]]) assert.ok(estimate(net, at(a), at(b)).t < 180, a + b);
+});
+test("상세 경로 응답을 읽는다", () => {
+  const st = (type: string, time: number, stops: string[] = [], v: string[] = []) => ({ properties: { type, time, stops: stops.map((name) => ({ name })), vehicles: v.map((name) => ({ name, type: "간선" })) }, path: { points: [] } });
+  const [r] = transit({ status: "OK", properties: { total: 1 }, routes: [{ properties: { type: "BUS_AND_SUBWAY", totalTime: 2460, transfers: 1, fare: { value: 1550 } }, steps: [st("WALKING", 240), st("BUS", 720, ["경희대정문", "청량리역"], ["273", "720"]), st("WALKING", 0), st("SUBWAY", 1200, ["청량리", "제기동", "종각"], ["수도권 1호선"])] }] });
+  assert.equal(r.t, 41); assert.equal(r.fare, 1550); assert.equal(summary(r), "273·720 버스 → 1호선"); assert.equal(r.steps.length, 3); assert.equal(r.steps[2].to, "종각역"); assert.equal(r.steps[2].stops, 2);
+  assert.deepEqual(transit({ status: "NO_RESULTS" }), []); assert.throws(() => transit(null)); assert.throws(() => transit({ code: -10 }));
+});
+test("버스정류장 자료와 검색", () => {
+  const s = readStops(readFileSync(new URL("../data/stops.txt.gz", import.meta.url)));
+  assert.ok(s.list.length > 120000 && s.list.every((x) => x.n && x.y >= 33 && x.y <= 39 && x.x >= 124 && x.x <= 132));
+  assert.ok(findStops(s, "경희대정문").length > 0); assert.equal(findStops(s, "회기역", { y: 37.5894, x: 127.0578 })[0].c, "서울"); assert.ok(findStops(s, "청주 터미널").every((x) => /터미널/.test(x.n + x.c) )); assert.deepEqual(findStops(s, "없는정류장이름입니다"), []); assert.deepEqual(findStops(s, "역"), []);
+  const n = nearStops(s, 37.5894, 127.0578); assert.ok(n.length === 5 && n[0].d < 0.3); assert.deepEqual(nearStops(s, 34, 125), []);
+});
+test("위치와 지역 표시", () => {
+  assert.ok(sameLoc({ hub: "성수", spot: null }, { hub: "성수", spot: null })); assert.ok(!sameLoc({ hub: "성수", spot: null }, { hub: "성수", spot: { n: "카페", y: 37.5, x: 127 } })); assert.equal(point({ hub: null, spot: null }), null);
+  assert.equal(regionText(["서울 강남구", "부산", "서울 마포구"]), "서울 강남구·마포구, 부산"); assert.equal(regionText([]), "");
 });

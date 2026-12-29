@@ -4,7 +4,8 @@ import { Credit, WeatherRow } from "@/components/Weather";
 import { api, type MyCalendar } from "@/lib/api";
 import { LEN, addDays, bestSlots, clock, covers, day, defaultRange, fromInput, key, time, toDate, toInput, type Range } from "@/lib/time";
 import { weatherAt } from "@/lib/weather";
-import { current, type RoomProps } from "./shared";
+import { current, firstRegion, hostName, ranked, timeKey, type RoomProps } from "./shared";
+import Vote, { useRun } from "./Vote";
 
 const options = (a: number, b: number) => ([["오전", 0, 720], ["오후", 720, 1441]] as const).map(([g, x, y]) => {
   const o = [];
@@ -31,10 +32,13 @@ export default function TimeTab({ m, draft, update, reload }: RoomProps) {
     try { await api.answer(m.id, Object.fromEntries(m.dates.map((k) => [k, get(k)]))); await reload(); setDays({}); } catch (e) { setErr((e as Error).message); }
     setBusy(false);
   };
+  const { busy: voting, err: bad, run } = useRun(reload), [idea, setIdea] = useState<{ day: string; start: number } | null>(null);
   const slots = useMemo(() => bestSlots(m.dates, m.people), [m]), { when } = current(m, draft), answered = m.people.filter((p) => p.answered);
   const cant = when ? answered.filter((p) => !covers(p, when.date, when.start)) : [];
   const clash = when ? planned(cal, when.date, m.id).filter((b) => b.start < when.start + LEN && b.end > when.start) : [];
-  const at = weatherAt(m.hub, m.region) === "서울" && !m.region && !m.hub && m.my_origin ? weatherAt(m.my_origin) : weatherAt(m.hub, m.region);
+  const region = firstRegion(m), at = !m.hub && !region && m.my_origin ? weatherAt(m.my_origin) : weatherAt(m.hub, region);
+  const all = ranked(m, "time"), top = slots.slice(0, 3), extra = all.filter((p) => !top.some((s) => timeKey(s.day, s.from) === p.key)), my = idea ?? { day: when?.date ?? m.dates[0], start: when?.start ?? 1140 };
+  const vote = (d: string, s: number) => { const p = all.find((x) => x.key === timeKey(d, s)), t = `${day(d)} ${time(s)}`; return <Vote m={m} p={p} what={t} busy={voting} on={when?.date === d && when.start === s} choose="이 시간으로 정하기" chosen="고른 시간" onChoose={() => update({ date: d, start: s })} onVote={() => run(() => p ? api.vote(m.id, p.id, !p.votes.includes(m.me)) : api.propose(m.id, "time", { day: d, start: s }))} onRemove={p?.by ? () => run(() => api.removeProposal(m.id, p.id)) : undefined} />; };
   return <>
     <section><h2>내가 되는 시간</h2>
       {m.dates.map((k) => {
@@ -57,23 +61,27 @@ export default function TimeTab({ m, draft, update, reload }: RoomProps) {
       <button className="btn" disabled={busy} onClick={save}>{mine.answered ? "바꾼 시간 저장" : "이대로 알려주기"}</button><Credit at={at} />
     </section>
     <section><h2>추천 시간</h2>
-      {slots.length ? slots.slice(0, 3).map((s) => {
+      {slots.length ? top.map((s) => {
         const on = when?.date === s.day && when.start >= s.from && when.start <= s.last;
         return (
-          <button className={`pick${on ? " on" : ""}`} key={s.day} disabled={!m.is_host} aria-pressed={on} onClick={() => update({ date: s.day, start: s.from })}>
+          <div className={`pick${on ? " on" : ""}`} key={s.day}>
             <b>{day(s.day)}</b><span className="s">{time(s.from)} ~ {time(s.last + LEN)}</span><span className="s">{s.no.length ? `${s.yes.length}명 가능 · 어려운 사람: ${s.no.map((p) => p.name).join(", ")}` : `답한 ${s.yes.length}명 모두 가능`}</span>
             {on && answered.map((p) => { const r = p.days[s.day]; return <span className="rng" key={p.id}><span>{p.name}</span><span>{r && <i style={{ left: `${r[0] / 14.4}%`, width: `${(r[1] - r[0]) / 14.4}%` }} />}</span></span>; })}
-          </button>
+            {vote(s.day, s.from)}
+          </div>
         );
       }) : <p className="s">{answered.length < 2 ? "두 명 이상 답하면 모두 되는 시간을 찾아드려요." : "2시간 이상 겹치는 시간이 없어요. 날짜를 더해보세요."}</p>}
-      {m.is_host ? <>
-        <h2>직접 정하기</h2><p className="s">추천과 다른 날짜나 시각도 정할 수 있어요.</p>
-        <div className="two" style={{ marginTop: 8 }}>
-          <input className="in" type="date" id="date" aria-label="날짜" min={key(new Date())} value={when?.date ?? ""} onChange={(e) => e.target.value && update({ date: e.target.value, start: when?.start ?? 1140 })} />
-          <input className="in" type="time" id="start" aria-label="시각" value={when ? toInput(when.start) : ""} onChange={(e) => e.target.value && update({ date: when?.date ?? m.dates[0], start: fromInput(e.target.value) })} />
-        </div>
-        {cant.length > 0 && <p className="s" style={{ marginTop: 8 }}>이 시간이 어려운 사람: {cant.map((p) => p.name).join(", ")}</p>}
-      </> : <p className="s" style={{ marginTop: 10 }}>{m.people.find((p) => p.is_host)?.name} 님이 최종 시간을 정해요.</p>}
+      <h2>함께 제안한 시간</h2><p className="s">누구나 원하는 시간을 올리고 투표할 수 있어요.</p>
+      {extra.map((p) => { const no = answered.filter((x) => !covers(x, p.day!, p.start!)); return <div className={`pick${when?.date === p.day && when.start === p.start ? " on" : ""}`} key={p.id}><b>{day(p.day!)} {time(p.start!)}</b>{no.length > 0 && <span className="s">어려운 사람: {no.map((x) => x.name).join(", ")}</span>}{vote(p.day!, p.start!)}</div>; })}
+      <div className="two" style={{ marginTop: 10 }}>
+        <input className="in" type="date" id="date" aria-label="날짜" min={key(new Date())} value={my.day} onChange={(e) => e.target.value && setIdea({ ...my, day: e.target.value })} />
+        <input className="in" type="time" id="start" aria-label="시각" value={toInput(my.start)} onChange={(e) => e.target.value && setIdea({ ...my, start: fromInput(e.target.value) })} />
+      </div>
+      <div className="row" style={{ marginTop: 8 }}><button className="btn line small" disabled={voting} onClick={() => run(() => api.propose(m.id, "time", { day: my.day, start: my.start }))}>이 시간 제안하기</button>{m.is_host && <button className="btn line small" onClick={() => update({ date: my.day, start: my.start })}>투표 없이 바로 정하기</button>}</div>
+      {bad && <p className="err" role="alert">{bad}</p>}
+      {when && <p style={{ marginTop: 12 }}>지금 고른 시간: <b>{day(when.date)} {time(when.start)}</b></p>}
+      {cant.length > 0 && <p className="s">이 시간이 어려운 사람: {cant.map((p) => p.name).join(", ")}</p>}
+      {!m.is_host && <p className="s" style={{ marginTop: 10 }}>투표 결과를 보고 {hostName(m)} 님이 최종 시간을 정해요.</p>}
       {clash.length > 0 && <p className="warn" style={{ marginTop: 8 }}>내 일정과 겹쳐요: {said(clash)}</p>}
     </section>
   </>;

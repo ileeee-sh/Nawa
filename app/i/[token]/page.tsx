@@ -1,4 +1,5 @@
 "use client";
+import { purposeText } from "@/lib/plan";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Login from "@/components/Login";
@@ -25,7 +26,7 @@ export default function Invite() {
   return (
     <main><Scene steps={["초대", "시간", "장소", "일정", "확정"]} at={0} friends={p.people} />
       <div className="card">
-        <div className="done"><p>{p.host} 님이 초대했어요</p><h1>{p.title}</h1><p>{p.purpose} 모임 · 지금 {p.people}명</p><p>{p.confirmed ? "약속이 정해졌어요." : `후보 날짜: ${p.dates.map(day).join(", ")}`}</p></div>
+        <div className="done"><p>{p.host} 님이 초대했어요</p><h1>{p.title}</h1><p>{purposeText(p.purpose)} · 지금 {p.people}명</p><p>{p.confirmed ? "약속이 정해졌어요." : `후보 날짜: ${p.dates.map(day).join(", ")}`}</p></div>
         <p style={{ marginTop: 14 }}>{p.confirmed ? "참여하면 시간과 장소를 볼 수 있어요." : "되는 시간과 출발지만 알려주면 돼요. 1분이면 끝나요."}</p>
         {status === "out" ? <Login next={`/i/${token}`} verb="참여하기" /> : <button className="btn" disabled={busy} onClick={join}>참여하기</button>}
         {err && <p className="err" role="alert">{err}</p>}

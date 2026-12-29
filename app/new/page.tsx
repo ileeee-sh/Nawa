@@ -6,21 +6,25 @@ import Calendar from "@/components/Calendar";
 import Gate from "@/components/Gate";
 import Scene from "@/components/Scene";
 import { api, type People } from "@/lib/api";
-import { REGIONS } from "@/lib/places";
+import { REGIONS, regionText } from "@/lib/places";
+import { PURPOSE } from "@/lib/plan";
 
-const PURPOSE = ["친구", "데이트", "가족", "회식", "스터디"];
 
 function Form() {
   const router = useRouter();
-  const [title, setTitle] = useState(""), [purpose, setPurpose] = useState("친구"), [region, setRegion] = useState(""), [areas, setAreas] = useState<string[]>([]), [who, setWho] = useState<string[]>([]), [net, setNet] = useState<People | null>(null), [dates, setDates] = useState<string[]>([]);
+  const [title, setTitle] = useState(""), [purpose, setPurpose] = useState("친구"), [region, setRegion] = useState(""), [regions, setRegions] = useState<string[]>([]), [who, setWho] = useState<string[]>([]), [net, setNet] = useState<People | null>(null), [dates, setDates] = useState<string[]>([]);
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   useEffect(() => { api.people().then((p) => { setNet(p); const g = new URLSearchParams(location.search).get("group"); setWho(p.groups.find((x) => x.id === g)?.members ?? []); }, () => {}); }, []);
   const same = (a: string[]) => a.length === who.length && a.every((x) => who.includes(x));
-  const pickRegion = (r: string) => { setRegion(r); setAreas([]); };
-  const toggle = (a: string) => setAreas((v) => REGIONS[region].filter((x) => (x === a ? !v.includes(a) : v.includes(x))));
+  // "서울"은 서울 전체, "서울 마포구"는 그 구만. 전체와 구를 함께 고를 수는 없다. 시·도는 여러 개를 섞어 고를 수 있다.
+  const toggle = (r: string) => setRegions((v) => {
+    const [s, a] = r.split(" "), next = v.includes(r) ? v.filter((x) => x !== r) : [...v.filter((x) => (a ? x !== s : !x.startsWith(`${s} `))), r];
+    return next.length > 30 ? v : next;
+  });
+  const openRegion = (r: string) => { setRegion(r === region ? "" : r); if (!REGIONS[r].length) toggle(r); };
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setErr("");
-    try { router.replace(`/m/${await api.create(title, purpose, region || null, areas, dates, who)}`); }
+    try { router.replace(`/m/${await api.create(title, purpose, regions, dates, who)}`); }
     catch (x) { setErr((x as Error).message); setBusy(false); }
   };
   return (
@@ -36,15 +40,16 @@ function Form() {
       <h2>후보 날짜</h2><p className="s">10일까지 고를 수 있어요. {dates.length > 0 && `${dates.length}일 골랐어요.`}</p>
       <Calendar value={dates} onChange={setDates} />
       <h2>희망 지역 <span className="s">(선택)</span></h2>
-      <div className="chips" role="group" aria-label="시·도">
-        <button type="button" className="chip" aria-pressed={!region} onClick={() => pickRegion("")}>상관없음</button>
-        {Object.keys(REGIONS).map((r) => <button type="button" className="chip" key={r} aria-pressed={r === region} onClick={() => pickRegion(r)}>{r}</button>)}
+      <p className="s">서울과 부산처럼 다른 시·도를 함께 골라도 돼요. {regions.length ? <b>{regionText(regions)}</b> : "안 고르면 전국에서 찾아요."}</p>
+      <div className="chips" role="group" aria-label="시·도" style={{ marginTop: 10 }}>
+        <button type="button" className="chip" aria-pressed={!regions.length} onClick={() => { setRegions([]); setRegion(""); }}>상관없음</button>
+        {Object.keys(REGIONS).map((r) => { const n = regions.filter((x) => x.startsWith(`${r} `)).length, on = n > 0 || regions.includes(r); return <button type="button" className="chip" key={r} aria-pressed={on} aria-expanded={REGIONS[r].length ? r === region : undefined} onClick={() => openRegion(r)}>{r}{n > 0 && ` ${n}`}</button>; })}
       </div>
       {region && REGIONS[region].length > 0 && <div className="sub" role="group" aria-label={`${region} 세부 지역`}>
         <p className="s">{region} 어디가 좋아요? 여러 곳을 골라도 돼요.</p>
         <div className="chips">
-          <button type="button" className="chip" aria-pressed={!areas.length} onClick={() => setAreas([])}>전체</button>
-          {REGIONS[region].map((a) => <button type="button" className="chip" key={a} aria-pressed={areas.includes(a)} onClick={() => toggle(a)}>{a}</button>)}
+          <button type="button" className="chip" aria-pressed={regions.includes(region)} onClick={() => toggle(region)}>{region} 전체</button>
+          {REGIONS[region].map((a) => <button type="button" className="chip" key={a} aria-pressed={regions.includes(`${region} ${a}`)} onClick={() => toggle(`${region} ${a}`)}>{a}</button>)}
         </div>
       </div>}
       {err && <p className="err" role="alert">{err}</p>}

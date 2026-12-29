@@ -1,5 +1,6 @@
 "use client";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { Loc, Spot } from "./geo";
 import type { Item } from "./plan";
 import { POLICY } from "./policy";
 import type { Person, Range } from "./time";
@@ -14,20 +15,23 @@ export function supabase() {
   return (client ??= createClient(url, anon, { auth: { flowType: "pkce" } }));
 }
 
-export type Profile = { id: string; handle: string; name: string; home: string | null; work: string | null; admin: boolean; requests: number; consent: boolean };
-export type MeetupRow = { id: string; title: string; purpose: string; is_host: boolean; host: string; dates: string[]; confirmed_date: string | null; confirmed_start: number | null; place: string | null; hub: string | null; answered: boolean; people: number };
-export type Member = Person & { has_origin: boolean; vote: string | null };
+export type Profile = { id: string; handle: string; name: string; home: string | null; work: string | null; home_spot: Spot | null; work_spot: Spot | null; admin: boolean; requests: number; consent: boolean };
+export type MeetupRow = { id: string; title: string; purpose: string; is_host: boolean; host: string; dates: string[]; confirmed_date: string | null; confirmed_start: number | null; place: string | null; hub: string | null; spot: Spot | null; answered: boolean; people: number; ask: boolean };
+export type Member = Person & { has_origin: boolean };
+/** 함께 올린 제안. votes는 표를 준 사람의 id */
+export type Proposal = { id: string; kind: "time" | "place" | "plan"; key: string; by: string | null; mine: boolean; day: string | null; start: number | null; hub: string | null; spot: Spot | null; label: string | null; votes: string[]; trips: Record<string, number> | null };
+export type Change = { by: string; mine: boolean; day: string; start: number; hub: string | null; spot: Spot | null; place: string | null; no_by: string | null; late: boolean; yes: string[] };
 export type Place = { hub: string; max: number; trips: Record<string, number> };
-export type Meetup = Omit<MeetupRow, "people" | "answered" | "host"> & {
-  region: string | null; areas: string[]; invite_token: string; me: string; people: Member[];
-  draft_date: string | null; draft_start: number | null; plan: Item[] | null; my_origin: string | null; my_trip: number | null; places: Place[];
+export type Meetup = Omit<MeetupRow, "people" | "answered" | "host" | "ask"> & {
+  regions: string[]; invite_token: string; me: string; people: Member[];
+  draft_date: string | null; draft_start: number | null; plan: Item[] | null; my_origin: string | null; my_origin_spot: Spot | null; my_trip: number | null; places: Place[]; proposals: Proposal[]; change: Change | null;
 };
 export type Human = { id: string; name: string; handle: string };
 export type Contact = Human & { rel: string };
 export type Group = { id: string; name: string; members: string[] };
 export type People = { contacts: Contact[]; received: Human[]; sent: Human[]; blocked: Human[]; groups: Group[] };
 export type Schedule = { id: string; title: string; day: string; start: number; end: number; kind: string };
-export type CalendarMeetup = { id: string; title: string; day: string; start: number; place: string | null; hub: string | null; plan: Item[] | null; people: string[] };
+export type CalendarMeetup = { id: string; title: string; day: string; start: number; place: string | null; hub: string | null; spot: Spot | null; plan: Item[] | null; people: string[] };
 export type MyCalendar = { schedules: Schedule[]; meetups: CalendarMeetup[] };
 export type Stats = {
   users: number; meetups: number; counts: Record<string, number>; funnel: number[]; invited: number; finished: number; hosts: number; repeat_hosts: number; active: number; returning: number;
@@ -53,6 +57,13 @@ const MSG: Record<string, string> = {
   already_confirmed: "이미 확정된 약속이라 바꿀 수 없어요.",
   too_many: "오늘 만들 수 있는 약속 수를 넘었어요. 내일 다시 만들어주세요.",
   bad_hub: "목록에 있는 곳을 골라주세요.",
+  bad_spot: "위치 이름은 40자까지 적을 수 있고, 국내 위치만 고를 수 있어요.",
+  too_many_proposals: "제안은 종류마다 10개까지 올릴 수 있어요.",
+  no_proposal: "이미 지워진 제안이에요.",
+  not_confirmed: "아직 확정되지 않은 약속이에요.",
+  same_plan: "지금 약속과 똑같아요. 시간이나 장소를 바꿔주세요.",
+  change_open: "이미 진행 중인 변경 요청이 있어요. 먼저 답해주세요.",
+  no_change: "이미 끝났거나 취소된 요청이에요.",
   bad_plan: "일정을 저장하지 못했어요. 일정은 10개까지, 이름은 20자까지 적을 수 있어요.",
   not_contact: "인맥에 있는 사람만 넣을 수 있어요.",
   no_person: "이 사람을 찾을 수 없어요.",
@@ -77,7 +88,7 @@ async function rpc<T>(name: string, args: Record<string, unknown> = {}): Promise
 }
 
 export const RELATIONS = ["친구", "연인", "가족", "직장", "기타"];
-export type Draft = { date: string | null; start: number | null; hub: string | null; plan: Item[] | null };
+export type Draft = { date: string | null; start: number | null; hub: string | null; spot: Spot | null; plan: Item[] | null };
 
 /** 어디서 들어왔는지 (대시보드의 유입 경로) */
 function source(name: string) {
@@ -96,21 +107,26 @@ export const api = {
   saveProfile: (handle: string, name: string) => rpc<void>("save_profile", { p_handle: handle, p_name: name }),
   deleteMe: () => rpc<void>("delete_me"),
   list: () => rpc<MeetupRow[]>("my_meetups"),
-  create: (title: string, purpose: string, region: string | null, areas: string[], dates: string[], people: string[]) =>
-    rpc<string>("create_meetup", { p_title: title, p_purpose: purpose, p_region: region, p_areas: areas, p_dates: dates, p_people: people }),
+  create: (title: string, purpose: string, regions: string[], dates: string[], people: string[]) =>
+    rpc<string>("create_meetup", { p_title: title, p_purpose: purpose, p_regions: regions, p_dates: dates, p_people: people }),
   preview: (token: string) => rpc<Preview | null>("invite_preview", { p_token: token }),
   join: (token: string) => rpc<string>("join_meetup", { p_token: token }),
   get: (id: string) => rpc<Meetup>("get_meetup", { p_id: id }),
   answer: (id: string, days: Record<string, Range>) => rpc<void>("save_availability", { p_id: id, p_days: days }),
   decline: (id: string) => rpc<void>("decline_meetup", { p_id: id }),
   setDates: (id: string, dates: string[]) => rpc<void>("set_dates", { p_id: id, p_dates: dates }),
-  setOrigin: (id: string, hub: string | null) => rpc<void>("set_origin", { p_id: id, p_hub: hub }),
-  vote: (id: string, hub: string | null) => rpc<void>("vote_place", { p_id: id, p_hub: hub }),
-  saveDraft: (id: string, d: Draft) => rpc<void>("save_draft", { p_id: id, p_date: d.date, p_start: d.start, p_hub: d.hub, p_plan: d.plan }),
-  confirm: (id: string, date: string, start: number, place: string, hub: string | null) => rpc<void>("confirm_meetup", { p_id: id, p_date: date, p_start: start, p_place: place, p_hub: hub }),
-  reopen: (id: string) => rpc<void>("reopen_meetup", { p_id: id }),
+  setOrigin: (id: string, l: Loc) => rpc<void>("set_origin", { p_id: id, p_hub: l.hub, p_spot: l.spot }),
+  propose: (id: string, kind: Proposal["kind"], v: { day?: string; start?: number; loc?: Loc; label?: string }) =>
+    rpc<void>("propose", { p_id: id, p_kind: kind, p_day: v.day ?? null, p_start: v.start ?? null, p_hub: v.loc?.hub ?? null, p_spot: v.loc?.spot ?? null, p_label: v.label ?? null }),
+  vote: (id: string, proposal: string, on: boolean) => rpc<void>("vote", { p_id: id, p_proposal: proposal, p_on: on }),
+  removeProposal: (id: string, proposal: string) => rpc<void>("remove_proposal", { p_id: id, p_proposal: proposal }),
+  saveDraft: (id: string, d: Draft) => rpc<void>("save_draft", { p_id: id, p_date: d.date, p_start: d.start, p_hub: d.hub, p_spot: d.spot, p_plan: d.plan }),
+  confirm: (id: string, date: string, start: number, place: string, l: Loc) => rpc<void>("confirm_meetup", { p_id: id, p_date: date, p_start: start, p_place: place, p_hub: l.hub, p_spot: l.spot }),
+  requestChange: (id: string, date: string, start: number, place: string, l: Loc) => rpc<void>("request_change", { p_id: id, p_date: date, p_start: start, p_place: place, p_hub: l.hub, p_spot: l.spot }),
+  answerChange: (id: string, yes: boolean, c: Change) => rpc<void>("answer_change", { p_id: id, p_yes: yes, p_day: c.day, p_start: c.start }),
+  cancelChange: (id: string) => rpc<void>("cancel_change", { p_id: id }),
   remove: (id: string) => rpc<void>("delete_meetup", { p_id: id }),
-  addresses: (home: string, work: string) => rpc<void>("save_addresses", { p_home: home, p_work: work }),
+  addresses: (home: Loc, work: Loc) => rpc<void>("save_addresses", { p_home: home.hub, p_work: work.hub, p_home_spot: home.spot, p_work_spot: work.spot }),
   people: () => rpc<People>("people"),
   find: (handle: string) => rpc<Human | null>("find_person", { p_handle: handle }),
   request: (id: string, rel: string) => rpc<void>("request_person", { p_id: id, p_rel: rel }),

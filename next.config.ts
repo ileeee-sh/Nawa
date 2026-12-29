@@ -2,6 +2,10 @@ import type { NextConfig } from "next";
 
 const config: NextConfig = {
   poweredByHeader: false,
+  // 상세 경로 키가 있는지만 화면에 알려준다. 키 자체는 서버에만 있다.
+  env: { NEXT_PUBLIC_TRANSIT: process.env.KAKAO_REST_KEY?.trim() ? "1" : "" },
+  // 버스정류장 자료를 서버 기능과 함께 배포한다.
+  outputFileTracingIncludes: { "/api/stops": ["./data/stops.txt.gz"] },
   async headers() {
     return [{
       source: "/(.*)",

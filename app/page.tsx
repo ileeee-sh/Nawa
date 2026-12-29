@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import Login from "@/components/Login";
 import Scene from "@/components/Scene";
 import { api, type MeetupRow } from "@/lib/api";
-import { hubName } from "@/lib/places";
+import { locName } from "@/lib/geo";
 import { useSession } from "@/lib/session";
 import { day, time } from "@/lib/time";
 
@@ -36,8 +36,8 @@ export default function Home() {
       {rows?.length === 0 && <p style={{ marginTop: 18 }}>아직 약속이 없어요. 첫 약속을 만들어 친구에게 링크를 보내보세요.</p>}
       {rows?.map((m) => (
         <Link className="item" key={m.id} href={`/m/${m.id}`}>
-          <b>{m.title}</b> <span className={`tag${m.confirmed_date || m.answered ? "" : " wait"}`}>{m.confirmed_date ? "확정" : m.answered ? "답을 모으는 중" : "내 답이 필요해요"}</span>
-          <span className="s">{m.confirmed_date ? `${day(m.confirmed_date)} ${time(m.confirmed_start!)}${m.hub || m.place ? ` · ${m.hub ? hubName(m.hub) : m.place}` : ""}` : `${m.is_host ? "" : `${m.host} 님의 초대 · `}후보 ${m.dates.length}일`} · {m.people}명</span>
+          <b>{m.title}</b> <span className={`tag${!m.ask && (m.confirmed_date || m.answered) ? "" : " wait"}`}>{m.ask ? "변경 동의가 필요해요" : m.confirmed_date ? "확정" : m.answered ? "답을 모으는 중" : "내 답이 필요해요"}</span>
+          <span className="s">{m.confirmed_date ? `${day(m.confirmed_date)} ${time(m.confirmed_start!)}${m.hub || m.place ? ` · ${m.hub ? locName(m) : m.place}` : ""}` : `${m.is_host ? "" : `${m.host} 님의 초대 · `}후보 ${m.dates.length}일`} · {m.people}명</span>
         </Link>
       ))}
     </main>
