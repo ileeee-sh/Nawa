@@ -6,7 +6,7 @@ import { point, sameLoc } from "./geo.ts";
 import { parse as transit } from "./transit.ts";
 import { estimate, summary } from "./route.ts";
 import { findStops, nearStops, readStops } from "./stops.ts";
-import { add, defaultPlan, indoor, offset, swap } from "./plan.ts";
+import { add, at as timeAt, defaultPlan, indoor, insert, late, length, offset, rebase, swap } from "./plan.ts";
 import { fromShare, queries, read } from "./shops.ts";
 import { advice, meeting, parse, weatherAt } from "./weather.ts";
 
@@ -57,6 +57,9 @@ test("일정 바꾸기", () => {
   const p = defaultPlan("데이트");
   assert.deepEqual(indoor(p).map((x) => x.n), ["전시 관람", "식사", "카페"]); assert.deepEqual(swap(p, 0, 1).map((x) => [x.n, x.d]), [["식사", 0], ["전시 관람", 90], ["산책", 180]]);
   assert.equal(add(p, "카페")[3].d, 270); assert.equal(offset(1380, 60), 120); assert.equal(offset(1140, 1080), -60);
+  const o = p.map((x) => timeAt(x)); assert.deepEqual(o, [{ n: "전시 관람" }, { n: "식사" }, { n: "산책" }]); assert.deepEqual(add(o, "카페")[3], { n: "카페" }); assert.equal(add([], "카페")[0].d, 0); assert.deepEqual(swap(o, 0, 1)[0], { n: "식사" });
+  assert.equal(length(o), 120); assert.equal(length(p), 270); assert.equal(length([]), 120); assert.equal(late(o), false); assert.equal(late(p), false); assert.equal(late([{ n: "a", d: 90 }, { n: "b" }, { n: "c", d: 30 }]), true);
+  assert.deepEqual(insert(p, { n: "차", d: 100 }).map((x) => x.n), ["전시 관람", "식사", "차", "산책"]); assert.equal(insert(p, { n: "차" })[3].n, "차"); assert.deepEqual(rebase([{ n: "a", d: 60 }, { n: "b" }], 1140, 1230), [{ n: "a", d: -30 }, { n: "b" }]);
 });
 
 const at = (hub: string) => point({ hub, spot: null })!;

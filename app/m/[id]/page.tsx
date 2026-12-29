@@ -10,7 +10,7 @@ import Members from "@/components/room/Members";
 import PlaceTab from "@/components/room/PlaceTab";
 import PlanTab from "@/components/room/PlanTab";
 import TimeTab from "@/components/room/TimeTab";
-import { api, type Draft, type Meetup } from "@/lib/api";
+import { api, type ApiError, type Draft, type Meetup } from "@/lib/api";
 import { locName } from "@/lib/geo";
 import { regionText } from "@/lib/places";
 import { purposeText } from "@/lib/plan";
@@ -34,24 +34,35 @@ function Share({ m, main }: { m: Meetup; main: boolean }) {
 function Room() {
   const { id } = useParams<{ id: string }>(), router = useRouter();
   const [m, setM] = useState<Meetup | null>(null), [err, setErr] = useState(""), [edit, setEdit] = useState<string[] | null>(null), [ask, setAsk] = useState(false), [tab, setTab] = useState(0);
-  // 만든 사람이 고르는 값. 서버에는 차례대로 저장하고, 화면은 바로 바꾼다.
-  const [draft, setDraft] = useState<Draft | null>(null), latest = useRef<Draft | null>(null), queue = useRef<Promise<void>>(Promise.resolve()), top = useRef<HTMLDivElement>(null);
+  // 만든 사람이 고르는 값. 화면은 바로 바꾸고 서버에는 바꾼 것만 차례대로 저장한다.
+  const [draft, setDraft] = useState<Draft | null>(null), [note, setNote] = useState(""), top = useRef<HTMLDivElement>(null);
+  const latest = useRef<Draft | null>(null), todo = useRef<Partial<Draft>>({}), sending = useRef(false), seq = useRef(0), rev = useRef(0), failed = useRef<Error | null>(null), queue = useRef<Promise<void>>(Promise.resolve());
   const load = useCallback(async () => {
-    try { const v = await api.get(id); setM(v); setErr(""); if (!latest.current) { latest.current = fromServer(v); setDraft(latest.current); } } catch (e) { setErr((e as Error).message); }
+    const at = seq.current;
+    try {
+      const v = await api.get(id); setM(v); setErr("");
+      // 불러오는 사이에 내가 고친 것이 있으면 내 화면을 지킨다.
+      if (at === seq.current && !sending.current && !Object.keys(todo.current).length) { rev.current = v.rev; latest.current = fromServer(v); setDraft(latest.current); }
+    } catch (e) { setErr((e as Error).message); }
   }, [id]);
   useEffect(() => {
     load();
     // 화면을 보고 있을 때만 친구들의 답을 새로 가져온다.
-    const t = setInterval(() => { if (document.visibilityState === "visible") load(); }, 20000);
+    const t = setInterval(() => { if (document.visibilityState === "visible") load(); }, 10000);
     const f = () => { if (document.visibilityState === "visible") load(); };
     document.addEventListener("visibilitychange", f);
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", f); };
   }, [load]);
   const update = (d: Partial<Draft>) => {
-    const v = { ...latest.current!, ...d };
-    latest.current = v; setDraft(v);
-    queue.current = queue.current.then(async () => { if (latest.current !== v) return; await api.saveDraft(id, v); setErr(""); }).catch((e) => setErr(`방금 바꾼 내용을 저장하지 못했어요. ${(e as Error).message}`));
+    seq.current++; failed.current = null; todo.current = { ...todo.current, ...d }; latest.current = { ...latest.current!, ...d }; setDraft(latest.current);
+    queue.current = queue.current.then(async () => {
+      const x = todo.current; if (!Object.keys(x).length) return;
+      todo.current = {}; sending.current = true;
+      try { const r = await api.editDraft(id, x, rev.current); if ("plan" in x) rev.current = r; setNote(""); sending.current = false; }
+      catch (e) { failed.current = e as Error; todo.current = {}; sending.current = false; seq.current++; await load(); setNote((e as ApiError).code === "plan_moved" ? (e as Error).message : `방금 바꾼 내용을 저장하지 못했어요. ${(e as Error).message}`); }
+    });
   };
+  const save = async () => { await queue.current; if (failed.current) { const e = failed.current; setNote(""); throw e; } };
   if (!m || !draft) return <div className="card" role="status">{err || "불러오는 중이에요."}</div>;
   const run = async (f: () => Promise<unknown>, then: () => unknown = load) => { try { await f(); await then(); } catch (e) { setErr((e as Error).message); } };
   const go = (t: number) => { setTab(t); top.current?.scrollIntoView({ block: "start" }); };
@@ -59,13 +70,13 @@ function Room() {
   return (
     <div ref={top}><Scene steps={STEPS} at={done ? 4 : tab + 1} from={1} onStep={done ? undefined : (i) => go(i - 1)} friends={m.people.length - 1} met={done} />
       <div className="card">
-        {done ? <Done m={m} draft={draft} update={update} reload={async () => { latest.current = null; await load(); }} />
+        {done ? <Done m={m} draft={draft} update={update} reload={load} />
           : <><h1>{m.title}</h1><p className="s">{purposeText(m.purpose)}{m.regions.length ? ` · ${regionText(m.regions)}` : ""} · {m.people.length}명</p></>}
-        {err && <p className="err" role="alert">{err}</p>}
+        {err && <p className="err" role="alert">{err}</p>}{note && <p className="warn box" role="alert" style={{ position: "sticky", top: 8, zIndex: 5, background: "#fff" }}>{note}</p>}
         {(done || tab === 0) && <Share m={m} main={!done && m.people.length < 2} />}
         {!done && <>
           {tab === 0 && <TimeTab {...props} />}{tab === 1 && <PlaceTab {...props} />}{tab === 2 && <PlanTab {...props} />}
-          {tab === 3 && <ConfirmTab {...props} save={() => queue.current} goTo={go} />}
+          {tab === 3 && <ConfirmTab {...props} save={save} goTo={go} />}
           {tab < 3 && <button className="btn" style={{ marginTop: 24 }} onClick={() => go(tab + 1)}>{NEXT[tab]}</button>}
         </>}
         {(done || tab === 0 || tab === 3) && <Members m={m} done={done} />}

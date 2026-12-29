@@ -30,10 +30,12 @@ function Leg({ a, b, arrive }: { a: Spot; b: Spot; arrive?: number }) {
     setBusy(false);
   };
   const best = real?.[0] ?? r;
+  const wait = r ? r.t - r.steps.reduce((n, x) => n + x.t, 0) : 0;
   return (
     <details className="leg" onToggle={(e) => { if (e.currentTarget.open) more(); }}><summary><span><b>{a.n} → {b.n}</b><span className="s">{best ? `${real ? "" : "약 "}${took(best.t)} · ${summary(best)}` : err || "이동 방법을 찾는 중이에요."}</span></span></summary>
       {arrive !== undefined && best && <p style={{ marginTop: 6 }}>늦어도 <b>{clock(Math.floor((arrive - best.t) / 5) * 5)}</b>에는 출발하세요.</p>}
       {real ? real.map((x, i) => <div className="box" key={i}><b>{i + 1}. {took(x.t)}</b>{x.fare ? <span className="s"> {x.fare.toLocaleString()}원</span> : null}<Steps r={x} /></div>) : r && <Steps r={r} />}
+      {!real && wait > 1 && <p className="s" style={{ marginTop: 6 }}>기다리고 갈아타는 시간 약 {wait}분이 들어 있어요.</p>}
       {busy ? <p className="s" role="status" style={{ marginTop: 8 }}>버스 번호까지 찾는 중이에요.</p> : real ? <p className="s" style={{ marginTop: 8 }}>카카오맵이 지금 출발 기준으로 알려준 경로예요.</p> : r && <p className="s" style={{ marginTop: 8 }}>{walk ? "직선거리로 계산한 어림값이에요." : "역 사이 거리로 계산한 어림값이에요. 버스 번호는 카카오맵에서 확인하세요."}</p>}
       {err && <p className="s" role="alert" style={{ marginTop: 6 }}>{err}</p>}
       <div className="row" style={{ marginTop: 8 }}>

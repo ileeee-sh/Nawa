@@ -1,6 +1,5 @@
 import type { Draft, Meetup, Proposal } from "@/lib/api";
 import type { Loc } from "@/lib/geo";
-import { defaultPlan, type Item } from "@/lib/plan";
 import { bestSlots } from "@/lib/time";
 export type Now = { date: string; start: number };
 export const timeKey = (day: string, start: number) => `${day} ${start}`;
@@ -11,7 +10,7 @@ export function current(m: Meetup, d: Draft) {
   const best = bestSlots(m.dates, m.people)[0], time = ranked(m, "time").find((p) => p.votes.length), place = ranked(m, "place").find((p) => p.votes.length);
   const when: Now | null = d.date !== null && d.start !== null ? { date: d.date, start: d.start } : time ? { date: time.day!, start: time.start! } : best ? { date: best.day, start: best.from } : null;
   const loc: Loc = d.hub || d.spot ? { hub: d.hub, spot: d.spot } : place ? { hub: place.hub, spot: place.spot } : { hub: m.places[0]?.hub ?? null, spot: null };
-  return { when, loc, hub: loc.hub, plan: (d.plan ?? defaultPlan(m.purpose)) as Item[], voted: (kind: Proposal["kind"], key: string) => m.proposals.find((p) => p.kind === kind && p.key === key)?.votes.length ?? 0 };
+  return { when, loc, hub: loc.hub, plan: d.plan ?? [], voted: (kind: Proposal["kind"], key: string) => m.proposals.find((p) => p.kind === kind && p.key === key)?.votes.length ?? 0 };
 }
 export const hostName = (m: Meetup) => m.people.find((p) => p.is_host)?.name;
 export const firstRegion = (m: Meetup) => m.regions[0]?.split(" ")[0] ?? null;

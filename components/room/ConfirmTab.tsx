@@ -22,8 +22,8 @@ export default function ConfirmTab({ m, draft, update, reload, save, goTo }: Roo
     <section><h2>{m.is_host ? "이대로 확정할까요?" : "거의 다 정해졌어요"}</h2>
       {row("시간", when ? `${day(when.date)} ${time(when.start)}${votes("time", timeKey(when.date, when.start))}` : "아직 안 정했어요", 0)}
       {row("장소", hub ? `${locName(loc)}${votes("place", locKey(loc))}` : "아직 안 정했어요", 1)}
-      {row("일정", plan.length ? plan.map((x) => x.n).join(" → ") : "없어요", 2)}
-      {!m.is_host && <PlanList plan={plan.filter((x) => x.s)} hub={hub} start={when?.start} />}
+      {row("일정", plan.length ? plan.map((x) => x.n).join(" → ") : m.proposals.some((p) => p.kind === "plan") ? "추천 일정에서 아직 안 골랐어요" : "없어요", 2)}
+      <PlanList plan={plan} start={when?.start} />
       {cant.length > 0 && <p className="warn" style={{ marginTop: 12 }}>이 시간이 어려운 사람: {cant.map((p) => p.name).join(", ")}</p>}
       {wait.length > 0 && <p style={{ marginTop: 12 }}>아직 답하지 않은 사람: {wait.map((p) => p.name).join(", ")}</p>}
       {m.is_host ? <>

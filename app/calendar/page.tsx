@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Gate from "@/components/Gate";
 import { api, type MyCalendar } from "@/lib/api";
 import { locName } from "@/lib/geo";
-import { shopAt, type Item } from "@/lib/plan";
+import { length, type Item } from "@/lib/plan";
 import { addDays, clock, day, fromInput, key, toDate, toInput } from "@/lib/time";
 
 type Ev = { id: string; title: string; day: string; start: number; end: number; kind: string; own: boolean; where: string; hub: string | null; people: string[]; plan: Item[] };
@@ -12,7 +12,7 @@ type View = "year" | "month" | "day";
 const KINDS = ["약속", "업무", "학교", "개인"];
 const events = (c: MyCalendar): Ev[] => [
   ...c.schedules.map((s) => ({ ...s, own: true, where: "", hub: null, people: [], plan: [] })),
-  ...c.meetups.map((m) => ({ id: m.id, title: m.title, day: m.day, start: m.start, end: m.start + Math.max(120, ...(m.plan ?? []).map((x) => x.d + 90)), kind: "약속", own: false, where: [locName(m), m.place].filter(Boolean).join(" "), hub: m.hub, people: m.people, plan: m.plan ?? [] })),
+  ...c.meetups.map((m) => ({ id: m.id, title: m.title, day: m.day, start: m.start, end: m.start + length(m.plan ?? []), kind: "약속", own: false, where: [locName(m), m.place].filter(Boolean).join(" "), hub: m.hub, people: m.people, plan: m.plan ?? [] })),
 ].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.start - b.start));
 type Form = { id: string | null; title: string; start: string; end: string; kind: string };
 
@@ -46,7 +46,7 @@ function Cal() {
           <button className="pick" aria-expanded={open === e.id} onClick={() => setOpen(open === e.id ? "" : e.id)}><b>{e.title}</b> <span className="tag" style={{ display: "inline-block" }}>{e.kind}</span><span className="s">{clock(e.start)}{e.own && ` ~ ${clock(e.end)}`}{e.where && ` · ${e.where}`}{sel < today && " · 지난 일정"}</span></button>
           {open === e.id && <div style={{ padding: "8px 14px 4px" }}>
             {e.people.length > 0 && <p><span className="s">함께하는 사람</span> {e.people.join(", ")}</p>}
-            {e.plan.map((x, i) => <p key={i}><span className="s">{clock(e.start + x.d)}</span> {x.n}{shopAt(x, e.hub) && ` · ${shopAt(x, e.hub)!.n}`}{x.p && ` · ${x.p.n}`}</p>)}
+            {e.plan.map((x, i) => <p key={i}><span className="s">{x.d === undefined ? `${i + 1}.` : clock(e.start + x.d)}</span> {x.n}{x.s && ` · ${x.s.n}`}{x.p && ` · ${x.p.n}`}</p>)}
             <div className="row" style={{ marginTop: 8 }}>{e.own ? <><button className="btn line small" onClick={() => { setErr(""); setF({ id: e.id, title: e.title, start: toInput(e.start), end: toInput(e.end % 1440), kind: e.kind }); }}>수정</button><button className="btn line small" onClick={async () => { try { await api.deleteSchedule(e.id); await load(); } catch (x) { setErr((x as Error).message); } }}>삭제</button></> : <Link className="btn line small" href={`/m/${e.id}`}>약속 열기</Link>}</div></div>}
         </div>)}
         {f ? <form className="box" onSubmit={save}><b>{day(sel)}{f.id ? " 일정 수정" : "에 일정 추가"}</b>

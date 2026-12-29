@@ -18,13 +18,13 @@ export function supabase() {
 export type Profile = { id: string; handle: string; name: string; home: string | null; work: string | null; home_spot: Spot | null; work_spot: Spot | null; admin: boolean; requests: number; consent: boolean };
 export type MeetupRow = { id: string; title: string; purpose: string; is_host: boolean; host: string; dates: string[]; confirmed_date: string | null; confirmed_start: number | null; place: string | null; hub: string | null; spot: Spot | null; answered: boolean; people: number; ask: boolean };
 export type Member = Person & { has_origin: boolean };
-/** 함께 올린 제안. votes는 표를 준 사람의 id */
-export type Proposal = { id: string; kind: "time" | "place" | "plan"; key: string; by: string | null; mine: boolean; day: string | null; start: number | null; hub: string | null; spot: Spot | null; label: string | null; votes: string[]; trips: Record<string, number> | null };
+/** 함께 올린 제안. kind가 plan이면 그 사람의 추천 일정이고, start는 일정 시각을 세는 기준. votes는 표를 준 사람의 id */
+export type Proposal = { id: string; kind: "time" | "place" | "plan"; key: string; by: string | null; mine: boolean; day: string | null; start: number | null; hub: string | null; spot: Spot | null; plan: Item[] | null; votes: string[]; trips: Record<string, number> | null };
 export type Change = { by: string; mine: boolean; day: string; start: number; hub: string | null; spot: Spot | null; place: string | null; no_by: string | null; late: boolean; yes: string[] };
 export type Place = { hub: string; max: number; trips: Record<string, number> };
 export type Meetup = Omit<MeetupRow, "people" | "answered" | "host" | "ask"> & {
   regions: string[]; invite_token: string; me: string; people: Member[];
-  draft_date: string | null; draft_start: number | null; plan: Item[] | null; my_origin: string | null; my_origin_spot: Spot | null; my_trip: number | null; places: Place[]; proposals: Proposal[]; change: Change | null;
+  draft_date: string | null; draft_start: number | null; plan: Item[] | null; rev: number; my_origin: string | null; my_origin_spot: Spot | null; my_trip: number | null; places: Place[]; proposals: Proposal[]; change: Change | null;
 };
 export type Human = { id: string; name: string; handle: string };
 export type Contact = Human & { rel: string };
@@ -65,6 +65,7 @@ const MSG: Record<string, string> = {
   change_open: "이미 진행 중인 변경 요청이 있어요. 먼저 답해주세요.",
   no_change: "이미 끝났거나 취소된 요청이에요.",
   bad_plan: "일정을 저장하지 못했어요. 일정은 10개까지, 이름은 20자까지 적을 수 있어요.",
+  plan_moved: "다른 화면에서 일정을 이미 고쳤어요. 새로 불러왔으니 확인하고 다시 고쳐주세요.",
   not_contact: "인맥에 있는 사람만 넣을 수 있어요.",
   no_person: "이 사람을 찾을 수 없어요.",
   no_request: "이미 처리됐거나 취소된 요청이에요.",
@@ -116,11 +117,12 @@ export const api = {
   decline: (id: string) => rpc<void>("decline_meetup", { p_id: id }),
   setDates: (id: string, dates: string[]) => rpc<void>("set_dates", { p_id: id, p_dates: dates }),
   setOrigin: (id: string, l: Loc) => rpc<void>("set_origin", { p_id: id, p_hub: l.hub, p_spot: l.spot }),
-  propose: (id: string, kind: Proposal["kind"], v: { day?: string; start?: number; loc?: Loc; label?: string }) =>
-    rpc<void>("propose", { p_id: id, p_kind: kind, p_day: v.day ?? null, p_start: v.start ?? null, p_hub: v.loc?.hub ?? null, p_spot: v.loc?.spot ?? null, p_label: v.label ?? null }),
+  propose: (id: string, kind: Proposal["kind"], v: { day?: string; start?: number; loc?: Loc; plan?: Item[] }) =>
+    rpc<void>("propose", { p_id: id, p_kind: kind, p_day: v.day ?? null, p_start: v.start ?? null, p_hub: v.loc?.hub ?? null, p_spot: v.loc?.spot ?? null, p_plan: v.plan ?? null }),
   vote: (id: string, proposal: string, on: boolean) => rpc<void>("vote", { p_id: id, p_proposal: proposal, p_on: on }),
   removeProposal: (id: string, proposal: string) => rpc<void>("remove_proposal", { p_id: id, p_proposal: proposal }),
-  saveDraft: (id: string, d: Draft) => rpc<void>("save_draft", { p_id: id, p_date: d.date, p_start: d.start, p_hub: d.hub, p_spot: d.spot, p_plan: d.plan }),
+  /** 바꾼 것만 보낸다. rev는 내가 보고 있는 일정의 번호 */
+  editDraft: (id: string, d: Partial<Draft>, rev: number) => rpc<number>("edit_draft", { p_id: id, p_set: d, p_rev: rev }),
   confirm: (id: string, date: string, start: number, place: string, l: Loc) => rpc<void>("confirm_meetup", { p_id: id, p_date: date, p_start: start, p_place: place, p_hub: l.hub, p_spot: l.spot }),
   requestChange: (id: string, date: string, start: number, place: string, l: Loc) => rpc<void>("request_change", { p_id: id, p_date: date, p_start: start, p_place: place, p_hub: l.hub, p_spot: l.spot }),
   answerChange: (id: string, yes: boolean, c: Change) => rpc<void>("answer_change", { p_id: id, p_yes: yes, p_day: c.day, p_start: c.start }),
